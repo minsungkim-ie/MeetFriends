@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>친구 약속 잡기</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9;--card:#fff;--ink:#1f2430;--sub:#6b7280;--line:#e5e7eb;
+  --o:#34a853;--o-bg:#d7f0de;--t:#e8b800;--t-bg:#fdf3c0;--c:#f07b2c;--c-bg:#fddcc3;--x:#e5484d;--x-bg:#fbdadb;--accent:#3b6ef5;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#14161b;--card:#1d2027;--ink:#e8eaee;--sub:#9aa1ad;--line:#2d313a;
+    --o-bg:#1f4a2c;--t-bg:#554a12;--c-bg:#5a3317;--x-bg:#5b2326;}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;line-height:1.4}
+#app{max-width:540px;margin:0 auto;padding:16px 14px 60px}
+h1{font-size:20px;margin:6px 0 2px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.names{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.names button{padding:16px 6px;font-size:17px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.names button:active{background:var(--accent);color:#fff}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{font-size:13px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs{display:flex;gap:6px;margin-top:12px}
+.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.brushes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.brush{padding:10px 8px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-size:13.5px;cursor:pointer;text-align:left}
+.brush b{display:block;font-size:14.5px}
+.brush small{color:var(--sub);font-size:11.5px}
+.brush.on{border-color:var(--ink)}
+.brush[data-v=o]{background:var(--o-bg)}.brush[data-v=t]{background:var(--t-bg)}.brush[data-v=c]{background:var(--c-bg)}.brush[data-v=x]{background:var(--x-bg)}
+.month{margin-top:16px}
+.month h3{margin:0 0 6px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;user-select:none;-webkit-user-select:none}
+.dow{text-align:center;font-size:11.5px;color:var(--sub);padding:2px 0}
+.dow.sun,.cell.sun .d{color:#e5484d}.dow.sat,.cell.sat .d{color:#3b6ef5}
+.cell{aspect-ratio:1/1;border-radius:9px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;cursor:pointer;position:relative;touch-action:manipulation}
+.cell.empty{visibility:hidden;border:0}
+.cell .d{font-size:12px}
+.cell .n{font-size:16px;font-weight:700;line-height:1.1}
+.cell .s{font-size:10px;color:var(--sub)}
+.cell.v-o{background:var(--o-bg);border-color:var(--o)}
+.cell.v-t{background:var(--t-bg);border-color:var(--t)}
+.cell.v-c{background:var(--c-bg);border-color:var(--c)}
+.cell.v-x{background:var(--x-bg);border-color:var(--x)}
+.cell.sel{outline:3px solid var(--ink);outline-offset:1px}
+.bar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;cursor:pointer}
+.status{font-size:12px;color:var(--sub)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:8px;align-items:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line)}
+.rank{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+.rank:first-of-type{border-top:0}
+.rank .medal{width:26px;text-align:center;font-weight:700}
+.rank .dt{font-weight:600}
+.rank .ct{margin-left:auto;font-size:12.5px;color:var(--sub);text-align:right}
+.tag{display:inline-block;font-size:12.5px;padding:3px 8px;border-radius:999px;margin:2px 3px 2px 0}
+.tag.o{background:var(--o-bg)}.tag.t{background:var(--t-bg)}.tag.c{background:var(--c-bg)}.tag.x{background:var(--x-bg)}.tag.u{background:var(--line)}
+.notice{background:var(--t-bg);border-radius:10px;padding:10px 12px;font-size:13px;margin-top:12px}
+h2{font-size:15px;margin:0 0 8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+/* ▼▼ Firebase 콘솔에서 복사한 값으로 교체하세요 (README 참고) ▼▼ */
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyBEKyeI1h-kUSKo2T2o8PXUrBp_fUHbMzI",
+  authDomain:"test1-8697e.firebaseapp.com",
+  databaseURL:"https://test1-8697e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"test1-8697e",
+  appId:"1:484584529994:web:fa3860589e0296b27e06b3"
+};
+/* ▲▲ ----------------------------------------------- ▲▲ */
+const NAMES=["현승","지민","찬영","태현","재영","민성","의환","동희","성민"];
+const MONTHS=[[2026,12],[2027,1],[2027,2]];
+const DOW=["일","월","화","수","목","금","토"];
+const LABEL={o:"가능",t:"미정",c:"조정 가능",x:"불가"};
+const W={o:1,t:0.6,c:0.3,x:0};
+const norm=d=>{const r={};for(const k in (d||{})){const v=d[k]==="m"?"c":d[k];if(LABEL[v]) r[k]=v;}return r;};
+const pad=n=>String(n).padStart(2,"0");
+const keyOf=(y,m,d)=>y+"-"+pad(m)+"-"+pad(d);
+const fmt=k=>{const [y,m,d]=k.split("-").map(Number);return m+"/"+d+"("+DOW[new Date(y,m-1,d).getDay()]+")";};
+
+let confirmReset=false, dbChecked=false;
+let me=null, tab="mine", brush="o", mine={}, all={}, sel=null;
+let db=null, col=null, saveTimer=null, loadedMine=false, saveState="";
+try{ const s=localStorage.getItem("meetup-name"); if(NAMES.includes(s)) me=s; }catch(e){}
+
+const $app=document.getElementById("app");
+function el(tag,attrs,...kids){
+  const e=document.createElement(tag);
+  if(attrs) for(const k in attrs){
+    if(k==="class") e.className=attrs[k];
+    else if(k.startsWith("on")) e.addEventListener(k.slice(2),attrs[k]);
+    else e.setAttribute(k,attrs[k]);
+  }
+  for(const c of kids.flat()){ if(c==null) continue; e.append(c.nodeType?c:document.createTextNode(c)); }
+  return e;
+}
+
+/* ---------- 저장/불러오기 ---------- */
+function idOf(name){return "p"+NAMES.indexOf(name);}
+function scheduleSave(){
+  if(!col){saveState="공유 저장 불가(이 기기에만 보임)";renderStatus();return;}
+  saveState="저장 중…";renderStatus();
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    try{
+      await col.child(idOf(me)).set({name:me,days:mine,updatedAt:Date.now()});
+      saveState="저장됨 ✓";
+    }catch(e){saveState="저장 실패 – 다시 시도해 주세요";}
+    renderStatus();
+  },600);
+}
+function rowsOf(snap){
+  const list=Array.isArray(snap)?snap:(snap&&snap.docs)?snap.docs:[];
+  if(!list.length && snap && typeof snap.forEach==="function" && !Array.isArray(snap)){ snap.forEach(d=>list.push(d)); }
+  return list.map(d=>typeof d.data==="function"?d.data():(d.data||d));
+}
+function onData(snap){
+  const next={};
+  for(const r of rowsOf(snap)){ if(r && NAMES.includes(r.name)) next[r.name]=norm(r.days); }
+  all=next;
+  if(me && !loadedMine){ loadedMine=true; if(all[me]) mine=Object.assign({},all[me]); }
+  mine=norm(mine);
+  if(me) all[me]=mine;
+  render();
+}
+async function initDb(){
+  try{
+    if(!window.firebase || /YOUR/.test(FIREBASE_CONFIG.databaseURL)) throw new Error("no config");
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db=firebase.database();
+    col=db.ref("avail");
+    col.on("value",snap=>{ const v=snap.val()||{}; onData(Object.keys(v).map(k=>v[k])); },()=>{ col=null; render(); });
+  }catch(e){ col=null; }
+  dbChecked=true;
+  render();
+}
+
+/* ---------- 집계 ---------- */
+function tally(k){
+  const r={o:[],t:[],c:[],x:[],u:[]};
+  for(const n of NAMES){
+    const v=(all[n]||{})[k];
+    (r[v]||r.u).push(n);
+  }
+  return r;
+}
+function allKeys(){
+  const out=[];
+  for(const [y,m] of MONTHS){ const last=new Date(y,m,0).getDate(); for(let d=1;d<=last;d++) out.push(keyOf(y,m,d)); }
+  return out;
+}
+
+/* ---------- 렌더 ---------- */
+function render(){
+  $app.replaceChildren();
+  $app.append(el("h1",null,"📅 친구 약속 잡기"),el("div",{class:"sub"},"2026년 12월 ~ 2027년 2월 · 가능한 날을 모아 가장 많이 되는 날로!"));
+  if(!me){ renderPicker(); return; }
+  const top=el("div",{class:"top",style:"margin-top:10px"},
+    el("div",null,"👤 ",el("b",null,me)),
+    el("button",{class:"chip",onclick:()=>{me=null;loadedMine=false;mine={};try{localStorage.removeItem("meetup-name");}catch(e){} render();}},"이름 바꾸기"));
+  $app.append(top);
+  if(!col && dbChecked) $app.append(el("div",{class:"notice"},"공유 저장소(Firebase)에 연결되지 않았어요. README의 설정을 확인해 주세요. 지금은 입력이 저장되지 않아요."));
+  $app.append(el("div",{class:"tabs"},
+    el("button",{class:tab==="mine"?"on":"",onclick:()=>{tab="mine";render();}},"✏️ 내 일정 입력"),
+    el("button",{class:tab==="all"?"on":"",onclick:()=>{tab="all";render();}},"📊 전체 현황")));
+  if(tab==="mine") renderMine(); else renderAll();
+}
+function renderPicker(){
+  $app.append(el("div",{class:"card"},el("b",null,"누구세요?"),el("div",{class:"sub"},"이름을 눌러 시작하세요."),
+    el("div",{class:"names"},NAMES.map(n=>el("button",{onclick:()=>{
+      me=n;mine=Object.assign({},all[n]||{});loadedMine=!!all[n];
+      try{localStorage.setItem("meetup-name",n);}catch(e){}
+      tab="mine";render();}},n)))));
+}
+function renderStatus(){const s=document.getElementById("save-status"); if(s) s.textContent=saveState;}
+
+let dragMode=null, dragging=false, handled=false;
+function applyCell(k,mode){
+  if(mode==="") delete mine[k]; else mine[k]=mode;
+  all[me]=mine;
+}
+function renderMine(){
+  const brushes=el("div",{class:"brushes"},
+    [["o","가능","이날 만날 수 있어요"],["t","미정","아직 몰라요 (결과·일정 대기 중)"],["c","조정 가능","선약이 있지만 조정해 볼게요"],["x","불가","선약 등으로 만날 수 없어요"],["","지우기","미입력으로 되돌리기"]]
+    .map(([v,t,s])=>el("button",{class:"brush"+(brush===v?" on":""),"data-v":v,onclick:()=>{brush=v;render();}},el("b",null,(v==="o"?"🟢 ":v==="t"?"🟡 ":v==="c"?"🟠 ":v==="x"?"🔴 ":"⚪ ")+t),el("small",null,s))));
+  $app.append(el("div",{class:"card"},el("div",{class:"sub",style:"margin-bottom:8px"},"1) 색을 고르고  2) 날짜를 누르거나 (PC는 드래그) 칠하세요."),brushes,
+    el("div",{class:"bar"},
+      el("button",{class:"btn",onclick:()=>{ for(const k of allKeys()) if(!mine[k]) mine[k]=brush||"o"; all[me]=mine; scheduleSave(); render(); }},"미입력 날짜 전부 선택한 색으로"),
+      el("button",{class:"btn",onclick:()=>{ for(const k of allKeys()){ const dw=new Date(k.replace(/-/g,"/")).getDay(); if(dw===0||dw===6) mine[k]=brush||"o"; } all[me]=mine; scheduleSave(); render(); }},"주말만 선택한 색으로"),
+      confirmReset
+        ? el("span",{class:"bar",style:"margin:0;align-items:center"},el("span",{class:"status"},"내 입력을 전부 지울까요?"),
+            el("button",{class:"btn",style:"border-color:var(--x);color:var(--x)",onclick:()=>{ mine={}; all[me]=mine; confirmReset=false; scheduleSave(); render(); }},"지우기"),
+            el("button",{class:"btn",onclick:()=>{confirmReset=false;render();}},"취소"))
+        : el("button",{class:"btn",style:"color:var(--x)",onclick:()=>{confirmReset=true;render();}},"전체 초기화")),
+    el("div",{class:"status",id:"save-status",style:"margin-top:8px"},saveState)));
+  for(const [y,m] of MONTHS){
+    const g=el("div",{class:"grid"});
+    DOW.forEach((d,i)=>g.append(el("div",{class:"dow"+(i===0?" sun":i===6?" sat":"")},d)));
+    const first=new Date(y,m-1,1).getDay(), last=new Date(y,m,0).getDate();
+    for(let i=0;i<first;i++) g.append(el("div",{class:"cell empty"}));
+    for(let d=1;d<=last;d++){
+      const k=keyOf(y,m,d), dw=new Date(y,m-1,d).getDay(), v=mine[k];
+      g.append(el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(v?" v-"+v:""),"data-k":k},el("span",{class:"d"},String(d)),v?el("span",{class:"s"},LABEL[v]):null));
+    }
+    $app.append(el("div",{class:"month"},el("h3",null,y+"년 "+m+"월"),g));
+  }
+  $app.append(el("div",{class:"legend"},
+    el("span",null,el("i",{class:"sw",style:"background:var(--o-bg);border-color:var(--o)"}),"가능"),
+    el("span",null,el("i",{class:"sw",style:"background:var(--t-bg);border-color:var(--t)"}),"미정"),
+    el("span",null,el("i",{class:"sw",style:"background:var(--c-bg);border-color:var(--c)"}),"조정 가능"),
+    el("span",null,el("i",{class:"sw",style:"background:var(--x-bg);border-color:var(--x)"}),"불가"),
+    el("span",null,el("i",{class:"sw"}),"미입력")));
+  const cells=$app.querySelectorAll(".cell[data-k]");
+  cells.forEach(c=>{
+    c.addEventListener("pointerdown",e=>{
+      if(e.pointerType!=="mouse") return;
+      const k=c.dataset.k; dragging=true; handled=true;
+      dragMode=(mine[k]===brush)?"":brush; paint(c,k);
+    });
+    c.addEventListener("pointerenter",e=>{ if(dragging&&e.pointerType==="mouse") paint(c,c.dataset.k); });
+    c.addEventListener("click",()=>{
+      if(handled){handled=false;return;}
+      const k=c.dataset.k; dragMode=(mine[k]===brush)?"":brush; paint(c,k);
+    });
+  });
+}
+function paint(c,k){
+  applyCell(k,dragMode);
+  const v=mine[k];
+  c.className=c.className.replace(/\bv-[omx]\b/g,"").trim()+(v?" v-"+v:"");
+  const s=c.querySelector(".s"); if(s) s.remove();
+  if(v) c.append(el("span",{class:"s"},LABEL[v]));
+  scheduleSave();
+}
+window.addEventListener("pointerup",()=>{dragging=false;});
+
+function renderAll(){
+  const keys=allKeys();
+  const responded=NAMES.filter(n=>all[n]&&Object.keys(all[n]).length>0);
+  const waiting=NAMES.filter(n=>!responded.includes(n));
+  $app.append(el("div",{class:"card"},el("b",null,"응답 "+responded.length+" / "+NAMES.length+"명"),
+    el("div",{style:"margin-top:6px"},responded.map(n=>el("span",{class:"tag o"},n)),waiting.map(n=>el("span",{class:"tag u"},n+" (미입력)")))));
+  // 추천 날짜
+  const scored=keys.map(k=>{const t=tally(k);return {k,o:t.o.length,t:t.t.length,c:t.c.length,x:t.x.length,score:t.o.length*W.o+t.t.length*W.t+t.c.length*W.c};})
+    .filter(r=>r.o+r.t+r.c>0).sort((a,b)=>b.score-a.score||b.o-a.o||a.x-b.x||a.k.localeCompare(b.k)).slice(0,5);
+  const rank=el("div",{class:"card"},el("h2",null,"🏆 추천 날짜 TOP 5"),
+    el("div",{class:"sub",style:"margin:-4px 0 6px"},"점수 = 가능 1 · 미정 0.6 · 조정 가능 0.3 · 불가 0"));
+  if(!scored.length) rank.append(el("div",{class:"sub"},"아직 입력된 일정이 없어요."));
+  scored.forEach((r,i)=>rank.append(el("div",{class:"rank",onclick:()=>{sel=r.k;render();document.getElementById("detail")?.scrollIntoView({behavior:"smooth",block:"center"});}},
+    el("div",{class:"medal"},["🥇","🥈","🥉","4","5"][i]),el("div",{class:"dt"},fmt(r.k)),
+    el("div",{class:"ct"},"가능 "+r.o+" · 미정 "+r.t,el("br"),"조정 "+r.c+" · 불가 "+r.x))));
+  $app.append(rank);
+  // 달력 히트맵
+  for(const [y,m] of MONTHS){
+    const g=el("div",{class:"grid"});
+    DOW.forEach((d,i)=>g.append(el("div",{class:"dow"+(i===0?" sun":i===6?" sat":"")},d)));
+    const first=new Date(y,m-1,1).getDay(), last=new Date(y,m,0).getDate();
+    for(let i=0;i<first;i++) g.append(el("div",{class:"cell empty"}));
+    for(let d=1;d<=last;d++){
+      const k=keyOf(y,m,d), dw=new Date(y,m-1,d).getDay(), t=tally(k);
+      const o=t.o.length, mm=t.t.length+t.c.length;
+      const a=Math.min(1,(o*W.o+t.t.length*W.t+t.c.length*W.c)/NAMES.length);
+      const c=el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(sel===k?" sel":""),
+        style:(o+mm>0)?"background:color-mix(in srgb,var(--o) "+Math.round(a*85+5)+"%,var(--card));":"",
+        onclick:()=>{sel=k;render();}},
+        el("span",{class:"d"},String(d)),
+        el("span",{class:"n"},o+mm>0||t.x.length>0?String(o):"·"),
+        mm>0?el("span",{class:"s"},"+"+mm):null);
+      g.append(c);
+    }
+    $app.append(el("div",{class:"month"},el("h3",null,y+"년 "+m+"월"),g));
+  }
+  $app.append(el("div",{class:"legend"},"칸의 큰 숫자 = 가능한 사람 수, +숫자 = 미정·조정 가능한 사람 수 · 진할수록 점수가 높음"));
+  // 상세
+  const det=el("div",{class:"card",id:"detail"});
+  if(!sel) det.append(el("div",{class:"sub"},"날짜를 누르면 누가 가능한지 볼 수 있어요."));
+  else{
+    const t=tally(sel);
+    det.append(el("h2",null,fmt(sel)),
+      el("div",null,el("b",null,"🟢 가능 "+t.o.length+"명"),el("div",null,t.o.map(n=>el("span",{class:"tag o"},n)))),
+      el("div",{style:"margin-top:8px"},el("b",null,"🟡 미정 "+t.t.length+"명"),el("div",null,t.t.map(n=>el("span",{class:"tag t"},n)))),
+      el("div",{style:"margin-top:8px"},el("b",null,"🟠 조정 가능 "+t.c.length+"명"),el("div",null,t.c.map(n=>el("span",{class:"tag c"},n)))),
+      el("div",{style:"margin-top:8px"},el("b",null,"🔴 불가 "+t.x.length+"명"),el("div",null,t.x.map(n=>el("span",{class:"tag x"},n)))),
+      el("div",{style:"margin-top:8px"},el("b",null,"⚪ 미입력 "+t.u.length+"명"),el("div",null,t.u.map(n=>el("span",{class:"tag u"},n)))));
+  }
+  $app.append(det);
+}
+
+render();
+initDb();
+})();
+</script>
+</body>
+</html>

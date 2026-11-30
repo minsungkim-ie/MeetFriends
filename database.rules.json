@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "avail": {
+      ".read": true,
+      "$id": {
+        ".write": "$id.matches(/^p[0-8]$/)",
+        ".validate": "newData.hasChildren(['name','days','updatedAt'])"
+      }
+    }
+  }
+}
