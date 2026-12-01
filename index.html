@@ -83,7 +83,7 @@ const NAMES=["현승","지민","찬영","태현","재영","민성","의환","동
 const MONTHS=[[2026,12],[2027,1],[2027,2]];
 const DOW=["일","월","화","수","목","금","토"];
 const LABEL={o:"가능",t:"미정",c:"조정 가능",x:"불가"};
-const W={o:1,t:0.6,c:0.3,x:0};
+const W={o:1,t:0.6,c:0.2,x:-0.6};
 const norm=d=>{const r={};for(const k in (d||{})){const v=d[k]==="m"?"c":d[k];if(LABEL[v]) r[k]=v;}return r;};
 const pad=n=>String(n).padStart(2,"0");
 const keyOf=(y,m,d)=>y+"-"+pad(m)+"-"+pad(d);
@@ -252,10 +252,10 @@ function renderAll(){
   $app.append(el("div",{class:"card"},el("b",null,"응답 "+responded.length+" / "+NAMES.length+"명"),
     el("div",{style:"margin-top:6px"},responded.map(n=>el("span",{class:"tag o"},n)),waiting.map(n=>el("span",{class:"tag u"},n+" (미입력)")))));
   // 추천 날짜
-  const scored=keys.map(k=>{const t=tally(k);return {k,o:t.o.length,t:t.t.length,c:t.c.length,x:t.x.length,score:t.o.length*W.o+t.t.length*W.t+t.c.length*W.c};})
+  const scored=keys.map(k=>{const t=tally(k);return {k,o:t.o.length,t:t.t.length,c:t.c.length,x:t.x.length,score:t.o.length*W.o+t.t.length*W.t+t.c.length*W.c+t.x.length*W.x};})
     .filter(r=>r.o+r.t+r.c>0).sort((a,b)=>b.score-a.score||b.o-a.o||a.x-b.x||a.k.localeCompare(b.k)).slice(0,5);
   const rank=el("div",{class:"card"},el("h2",null,"🏆 추천 날짜 TOP 5"),
-    el("div",{class:"sub",style:"margin:-4px 0 6px"},"점수 = 가능 1 · 미정 0.6 · 조정 가능 0.3 · 불가 0"));
+    el("div",{class:"sub",style:"margin:-4px 0 6px"},"점수 = 가능 1 · 미정 0.6 · 조정 가능 0.2 · 불가 -0.6"));
   if(!scored.length) rank.append(el("div",{class:"sub"},"아직 입력된 일정이 없어요."));
   scored.forEach((r,i)=>rank.append(el("div",{class:"rank",onclick:()=>{sel=r.k;render();document.getElementById("detail")?.scrollIntoView({behavior:"smooth",block:"center"});}},
     el("div",{class:"medal"},["🥇","🥈","🥉","4","5"][i]),el("div",{class:"dt"},fmt(r.k)),
@@ -270,7 +270,7 @@ function renderAll(){
     for(let d=1;d<=last;d++){
       const k=keyOf(y,m,d), dw=new Date(y,m-1,d).getDay(), t=tally(k);
       const o=t.o.length, mm=t.t.length+t.c.length;
-      const a=Math.min(1,(o*W.o+t.t.length*W.t+t.c.length*W.c)/NAMES.length);
+      const a=Math.max(0,Math.min(1,(o*W.o+t.t.length*W.t+t.c.length*W.c+t.x.length*W.x)/NAMES.length));
       const c=el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(sel===k?" sel":""),
         style:(o+mm>0)?"background:color-mix(in srgb,var(--o) "+Math.round(a*85+5)+"%,var(--card));":"",
         onclick:()=>{sel=k;render();}},
