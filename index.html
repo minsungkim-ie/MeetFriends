@@ -36,7 +36,15 @@ h1{font-size:20px;margin:6px 0 2px}
 .brush.on{border-color:var(--ink)}
 .brush[data-v=o]{background:var(--o-bg)}.brush[data-v=t]{background:var(--t-bg)}.brush[data-v=c]{background:var(--c-bg)}.brush[data-v=x]{background:var(--x-bg)}
 .month{margin-top:16px}
-.month h3{margin:0 0 6px;font-size:16px}
+.mh{display:flex;align-items:center;gap:4px;width:100%;margin:0 0 6px;padding:6px 2px;border:0;background:none;color:var(--ink);font-size:16px;font-weight:700;text-align:left;cursor:pointer}
+.mh .arr{display:inline-block;width:16px;color:var(--sub)}
+.month.closed .grid{display:none}
+.month.closed .mh{margin-bottom:0}
+.wrow{display:grid;grid-template-columns:84px 1fr 46px;align-items:center;gap:8px;padding:4px 0;font-size:13.5px}
+.wrow input[type=range]{width:100%;margin:0}
+.wv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.stick{position:sticky;top:0;z-index:5;max-height:42vh;overflow:auto;box-shadow:0 6px 14px rgba(0,0,0,.14)}
+.drow{margin-top:5px;font-size:13.5px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;user-select:none;-webkit-user-select:none}
 .dow{text-align:center;font-size:11.5px;color:var(--sub);padding:2px 0}
 .dow.sun,.cell.sun .d{color:#e5484d}.dow.sat,.cell.sat .d{color:#3b6ef5}
@@ -83,7 +91,10 @@ const NAMES=["현승","지민","찬영","태현","재영","민성","의환","동
 const MONTHS=[[2026,12],[2027,1],[2027,2]];
 const DOW=["일","월","화","수","목","금","토"];
 const LABEL={o:"가능",t:"미정",c:"조정 가능",x:"불가"};
-const W={o:1,t:0.6,c:0.2,x:-0.6};
+const DEFW={o:1,t:0.6,c:0.2,x:-0.6};
+const W=Object.assign({},DEFW);
+try{ const s=JSON.parse(localStorage.getItem("meetup-w")||"null"); if(s) for(const v in DEFW){ const x=Number(s[v]); if(s[v]!=null&&isFinite(x)&&x>=-1&&x<=1) W[v]=x; } }catch(e){}
+function saveW(){ try{localStorage.setItem("meetup-w",JSON.stringify(W));}catch(e){} }
 const norm=d=>{const r={};for(const k in (d||{})){const v=d[k]==="m"?"c":d[k];if(LABEL[v]) r[k]=v;}return r;};
 const pad=n=>String(n).padStart(2,"0");
 const keyOf=(y,m,d)=>y+"-"+pad(m)+"-"+pad(d);
@@ -213,7 +224,7 @@ function renderMine(){
       const k=keyOf(y,m,d), dw=new Date(y,m-1,d).getDay(), v=mine[k];
       g.append(el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(v?" v-"+v:""),"data-k":k},el("span",{class:"d"},String(d)),v?el("span",{class:"s"},LABEL[v]):null));
     }
-    $app.append(el("div",{class:"month"},el("h3",null,y+"년 "+m+"월"),g));
+    $app.append(monthBlock(y,m,g));
   }
   $app.append(el("div",{class:"legend"},
     el("span",null,el("i",{class:"sw",style:"background:var(--o-bg);border-color:var(--o)"}),"가능"),
@@ -238,30 +249,101 @@ function renderMine(){
 function paint(c,k){
   applyCell(k,dragMode);
   const v=mine[k];
-  c.className=c.className.replace(/\bv-[omx]\b/g,"").trim()+(v?" v-"+v:"");
+  c.className=c.className.replace(/\bv-[otcx]\b/g,"").trim()+(v?" v-"+v:"");
   const s=c.querySelector(".s"); if(s) s.remove();
   if(v) c.append(el("span",{class:"s"},LABEL[v]));
   scheduleSave();
 }
 window.addEventListener("pointerup",()=>{dragging=false;});
 
+const collapsed={};
+function monthBlock(y,m,g){
+  const id=y+"-"+m, arrow=el("span",{class:"arr"},collapsed[id]?"▸":"▾");
+  const wrap=el("div",{class:"month"+(collapsed[id]?" closed":"")});
+  wrap.append(el("button",{class:"mh",onclick:()=>{
+    collapsed[id]=!collapsed[id];
+    wrap.classList.toggle("closed",!!collapsed[id]);
+    arrow.textContent=collapsed[id]?"▸":"▾";
+  }},arrow," "+y+"년 "+m+"월"),g);
+  return wrap;
+}
+
+const fmtW=v=>(v>0?"+":"")+(+Number(v).toFixed(2));
+function scores(){
+  return allKeys().map(k=>{
+    const t=tally(k);
+    const s=t.o.length*W.o+t.t.length*W.t+t.c.length*W.c+t.x.length*W.x;
+    return {k,o:t.o.length,t:t.t.length,c:t.c.length,x:t.x.length,score:Math.round(s*1000)/1000};
+  });
+}
+function fillRank(card){
+  card.replaceChildren(el("h2",null,"🏆 추천 날짜 TOP 5"),
+    el("div",{class:"sub",style:"margin:-4px 0 6px"},"점수 = "+["o","t","c","x"].map(v=>LABEL[v]+" "+fmtW(W[v])).join(" · ")));
+  const top=scores().filter(r=>r.o+r.t+r.c>0)
+    .sort((a,b)=>b.score-a.score||b.o-a.o||a.x-b.x||a.k.localeCompare(b.k)).slice(0,5);
+  if(!top.length) card.append(el("div",{class:"sub"},"아직 입력된 일정이 없어요."));
+  top.forEach((r,i)=>card.append(el("div",{class:"rank",onclick:()=>selectDate(r.k,true)},
+    el("div",{class:"medal"},["🥇","🥈","🥉","4","5"][i]),el("div",{class:"dt"},fmt(r.k)),
+    el("div",{class:"ct"},el("b",null,"점수 "+r.score.toFixed(2)),el("br"),
+      "가능 "+r.o+" · 미정 "+r.t,el("br"),"조정 "+r.c+" · 불가 "+r.x))));
+}
+function shade(){
+  const sc=scores(), by={}; let max=0;
+  sc.forEach(r=>{ by[r.k]=r; if(r.o+r.t+r.c>0 && r.score>max) max=r.score; });
+  $app.querySelectorAll(".cell[data-k]").forEach(c=>{
+    const r=by[c.dataset.k];
+    if(r.o+r.t+r.c>0){
+      const a=max>0?Math.max(0,r.score/max):0;
+      c.style.background="color-mix(in srgb,var(--o) "+Math.round(a*85+5)+"%,var(--card))";
+    }else c.style.background="";
+  });
+}
+function fillDetail(card){
+  if(!sel){ card.replaceChildren(el("div",{class:"sub"},"날짜를 누르면 누가 가능한지 여기에 바로 보여요.")); return; }
+  const t=tally(sel);
+  const row=(ic,txt,v)=>t[v].length?el("div",{class:"drow"},el("b",null,ic+" "+txt+" "+t[v].length+"명 "),t[v].map(n=>el("span",{class:"tag "+v},n))):null;
+  card.replaceChildren(...[el("h2",{style:"margin-bottom:4px"},fmt(sel)),
+    row("🟢","가능","o"),row("🟡","미정","t"),row("🟠","조정 가능","c"),row("🔴","불가","x"),
+    t.u.length?el("div",{class:"drow sub"},"⚪ 미입력 "+t.u.length+"명: "+t.u.join(", ")):null].filter(Boolean));
+}
+function selectDate(k,scroll){
+  sel=k;
+  const det=document.getElementById("detail"); if(!det) return;
+  fillDetail(det);
+  $app.querySelectorAll(".cell[data-k]").forEach(c=>c.classList.toggle("sel",c.dataset.k===k));
+  if(scroll) det.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function weightsCard(onChange){
+  const card=el("div",{class:"card"},el("h2",null,"⚖️ 가중치 조절"),
+    el("div",{class:"sub",style:"margin:-4px 0 8px"},"−1 ~ 1 사이로 움직이면 추천 점수가 바로 바뀌어요. (이 기기에만 저장)"));
+  const ctl={};
+  for(const v of ["o","t","c","x"]){
+    const out=el("output",{class:"wv"},fmtW(W[v]));
+    const inp=el("input",{type:"range",min:"-1",max:"1",step:"0.05",value:String(W[v]),"aria-label":LABEL[v]+" 가중치"});
+    inp.style.accentColor="var(--"+v+")";
+    inp.addEventListener("input",()=>{ W[v]=parseFloat(inp.value); out.textContent=fmtW(W[v]); saveW(); onChange(); });
+    ctl[v]=[inp,out];
+    card.append(el("label",{class:"wrow"},el("span",{class:"wl"},(v==="o"?"🟢 ":v==="t"?"🟡 ":v==="c"?"🟠 ":"🔴 ")+LABEL[v]),inp,out));
+  }
+  card.append(el("button",{class:"btn",style:"margin-top:6px",onclick:()=>{
+    Object.assign(W,DEFW);
+    for(const v in ctl){ ctl[v][0].value=String(W[v]); ctl[v][1].textContent=fmtW(W[v]); }
+    saveW(); onChange();
+  }},"기본값으로 (1 / 0.6 / 0.2 / −0.6)"));
+  return card;
+}
+
 function renderAll(){
-  const keys=allKeys();
   const responded=NAMES.filter(n=>all[n]&&Object.keys(all[n]).length>0);
   const waiting=NAMES.filter(n=>!responded.includes(n));
   $app.append(el("div",{class:"card"},el("b",null,"응답 "+responded.length+" / "+NAMES.length+"명"),
     el("div",{style:"margin-top:6px"},responded.map(n=>el("span",{class:"tag o"},n)),waiting.map(n=>el("span",{class:"tag u"},n+" (미입력)")))));
-  // 추천 날짜
-  const scored=keys.map(k=>{const t=tally(k);return {k,o:t.o.length,t:t.t.length,c:t.c.length,x:t.x.length,score:t.o.length*W.o+t.t.length*W.t+t.c.length*W.c+t.x.length*W.x};})
-    .filter(r=>r.o+r.t+r.c>0).sort((a,b)=>b.score-a.score||b.o-a.o||a.x-b.x||a.k.localeCompare(b.k)).slice(0,5);
-  const rank=el("div",{class:"card"},el("h2",null,"🏆 추천 날짜 TOP 5"),
-    el("div",{class:"sub",style:"margin:-4px 0 6px"},"점수 = 가능 1 · 미정 0.6 · 조정 가능 0.2 · 불가 -0.6"));
-  if(!scored.length) rank.append(el("div",{class:"sub"},"아직 입력된 일정이 없어요."));
-  scored.forEach((r,i)=>rank.append(el("div",{class:"rank",onclick:()=>{sel=r.k;render();document.getElementById("detail")?.scrollIntoView({behavior:"smooth",block:"center"});}},
-    el("div",{class:"medal"},["🥇","🥈","🥉","4","5"][i]),el("div",{class:"dt"},fmt(r.k)),
-    el("div",{class:"ct"},"가능 "+r.o+" · 미정 "+r.t,el("br"),"조정 "+r.c+" · 불가 "+r.x))));
-  $app.append(rank);
-  // 달력 히트맵
+  const rank=el("div",{class:"card",id:"rank"});
+  $app.append(weightsCard(()=>{ fillRank(rank); shade(); }),rank);
+  // 달력 히트맵 (선택한 날짜 상세는 위쪽에 고정)
+  const cal=el("div",{id:"cal"});
+  const det=el("div",{class:"card stick",id:"detail"});
+  cal.append(det);
   for(const [y,m] of MONTHS){
     const g=el("div",{class:"grid"});
     DOW.forEach((d,i)=>g.append(el("div",{class:"dow"+(i===0?" sun":i===6?" sat":"")},d)));
@@ -270,31 +352,17 @@ function renderAll(){
     for(let d=1;d<=last;d++){
       const k=keyOf(y,m,d), dw=new Date(y,m-1,d).getDay(), t=tally(k);
       const o=t.o.length, mm=t.t.length+t.c.length;
-      const a=Math.max(0,Math.min(1,(o*W.o+t.t.length*W.t+t.c.length*W.c+t.x.length*W.x)/NAMES.length));
-      const c=el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(sel===k?" sel":""),
-        style:(o+mm>0)?"background:color-mix(in srgb,var(--o) "+Math.round(a*85+5)+"%,var(--card));":"",
-        onclick:()=>{sel=k;render();}},
+      g.append(el("div",{class:"cell"+(dw===0?" sun":dw===6?" sat":"")+(sel===k?" sel":""),"data-k":k,
+        onclick:()=>selectDate(k)},
         el("span",{class:"d"},String(d)),
         el("span",{class:"n"},o+mm>0||t.x.length>0?String(o):"·"),
-        mm>0?el("span",{class:"s"},"+"+mm):null);
-      g.append(c);
+        mm>0?el("span",{class:"s"},"+"+mm):null));
     }
-    $app.append(el("div",{class:"month"},el("h3",null,y+"년 "+m+"월"),g));
+    cal.append(monthBlock(y,m,g));
   }
-  $app.append(el("div",{class:"legend"},"칸의 큰 숫자 = 가능한 사람 수, +숫자 = 미정·조정 가능한 사람 수 · 진할수록 점수가 높음"));
-  // 상세
-  const det=el("div",{class:"card",id:"detail"});
-  if(!sel) det.append(el("div",{class:"sub"},"날짜를 누르면 누가 가능한지 볼 수 있어요."));
-  else{
-    const t=tally(sel);
-    det.append(el("h2",null,fmt(sel)),
-      el("div",null,el("b",null,"🟢 가능 "+t.o.length+"명"),el("div",null,t.o.map(n=>el("span",{class:"tag o"},n)))),
-      el("div",{style:"margin-top:8px"},el("b",null,"🟡 미정 "+t.t.length+"명"),el("div",null,t.t.map(n=>el("span",{class:"tag t"},n)))),
-      el("div",{style:"margin-top:8px"},el("b",null,"🟠 조정 가능 "+t.c.length+"명"),el("div",null,t.c.map(n=>el("span",{class:"tag c"},n)))),
-      el("div",{style:"margin-top:8px"},el("b",null,"🔴 불가 "+t.x.length+"명"),el("div",null,t.x.map(n=>el("span",{class:"tag x"},n)))),
-      el("div",{style:"margin-top:8px"},el("b",null,"⚪ 미입력 "+t.u.length+"명"),el("div",null,t.u.map(n=>el("span",{class:"tag u"},n)))));
-  }
-  $app.append(det);
+  cal.append(el("div",{class:"legend"},"칸의 큰 숫자 = 가능한 사람 수, +숫자 = 미정·조정 가능한 사람 수 · 진할수록 점수가 높음(가중치 반영)"));
+  $app.append(cal);
+  fillRank(rank); fillDetail(det); shade();
 }
 
 render();
